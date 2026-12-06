@@ -9,8 +9,8 @@ from sqlalchemy.orm import Session
 from app.models.lottery import Lottery
 from app.models.lottery_draw import LotteryDraw
 from app.repositories.lottery_draw_repository import LotteryDrawRepository
-from app.sources.contracts import RawDrawRecord
 from app.services.statistical_eligibility import is_statistics_eligible_draw
+from app.sources.contracts import RawDrawRecord
 
 
 class LotteryDrawService:
