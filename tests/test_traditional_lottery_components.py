@@ -443,24 +443,26 @@ def test_risaralda_date_allows_comma_after_day_and_month():
 
 def test_cundinamarca_acta_fetcher_follows_non_html_pdf_wrapper():
     page_url = "https://www.loteriadecundinamarca.com.co/?p=actas-de-resultados"
+    anchor = datetime(2026, 2, 16, tzinfo=UTC).date()
+    expected_draw = 4790 + max(0, (datetime.now(UTC).date() - anchor).days // 7)
     wrapper = (
         '<script>const pdf = "https://www.loteriadecundinamarca.com.co/'
-        'public/files/actas/2026/Acta%20Sorteo%204821.pdf";</script>'
+        f'public/files/actas/2026/Acta%20Sorteo%20{expected_draw}.pdf";</script>'
     )
 
-    requests_for_4821 = 0
+    requests_for_expected = 0
 
     def handler(request):
-        nonlocal requests_for_4821
+        nonlocal requests_for_expected
         if request.url.path == "/":
             return httpx.Response(
                 200,
                 text="<html><body>sin enlaces PDF</body></html>",
                 headers={"content-type": "text/html; charset=utf-8"},
             )
-        if "4821.pdf" in request.url.path:
-            requests_for_4821 += 1
-            if requests_for_4821 == 1:
+        if f"{expected_draw}.pdf" in request.url.path:
+            requests_for_expected += 1
+            if requests_for_expected == 1:
                 return httpx.Response(
                     200,
                     text=wrapper,
@@ -468,7 +470,7 @@ def test_cundinamarca_acta_fetcher_follows_non_html_pdf_wrapper():
                 )
             return httpx.Response(
                 200,
-                content=b"%PDF-1.7 fake Sorteo 4821",
+                content=f"%PDF-1.7 fake Sorteo {expected_draw}".encode(),
                 headers={"content-type": "application/pdf"},
             )
         return httpx.Response(404, text="not found")
@@ -478,10 +480,9 @@ def test_cundinamarca_acta_fetcher_follows_non_html_pdf_wrapper():
     )
     result = fetcher.fetch(page_url)
 
-    assert "4821" in result.url
+    assert str(expected_draw) in result.url
     assert result.content.startswith(b"%PDF")
     assert "application/pdf" in result.content_type
-
 
 def test_cundinamarca_acta_fetcher_discovers_newer_contiguous_acta():
     page_url = "https://www.loteriadecundinamarca.com.co/?p=actas-de-resultados"
@@ -566,6 +567,8 @@ def test_traditional_parser_accepts_textual_month_with_slash_separators():
 def test_cundinamarca_acta_fetcher_falls_back_when_index_is_dynamic():
     page_url = "https://www.loteriadecundinamarca.com.co/?p=actas-de-resultados"
     page = "<html><body><div>Actas cargadas dinámicamente</div></body></html>"
+    anchor = datetime(2026, 2, 16, tzinfo=UTC).date()
+    expected_draw = 4790 + max(0, (datetime.now(UTC).date() - anchor).days // 7)
 
     def handler(request):
         if "actas-de-resultados" in str(request.url):
@@ -574,13 +577,13 @@ def test_cundinamarca_acta_fetcher_falls_back_when_index_is_dynamic():
                 text=page,
                 headers={"content-type": "text/html; charset=utf-8"},
             )
-        match = re.search(r"Sorteo\s+(\d+)\.pdf$", unquote(request.url.path))
+        match = re.search(r"Sorteo\\s+(\\d+)\\.pdf$", unquote(request.url.path))
         assert match is not None
         draw = int(match.group(1))
-        if draw == 4821:
+        if draw == expected_draw:
             return httpx.Response(
                 200,
-                content=b"%PDF-1.7 fake",
+                content=f"%PDF-1.7 fake Sorteo {draw}".encode(),
                 headers={"content-type": "application/pdf"},
             )
         return httpx.Response(404)
@@ -590,9 +593,8 @@ def test_cundinamarca_acta_fetcher_falls_back_when_index_is_dynamic():
     )
     result = fetcher.fetch(page_url)
 
-    assert "Sorteo%204821.pdf" in result.url
+    assert str(expected_draw) in result.url
     assert "application/pdf" in result.content_type
-
 
 def test_cundinamarca_final_fetch_allows_apex_official_host():
     page_url = "https://www.loteriadecundinamarca.com.co/?p=actas-de-resultados"
