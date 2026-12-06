@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+# ruff: noqa: I001
+
 from urllib.parse import urlparse
 
 from app.sources.registry import get_source_spec
@@ -88,13 +90,10 @@ def is_statistics_eligible_draw(draw, lottery_code: str | None) -> bool:
         return False
 
     raw_result = metadata.get("raw_result")
-    if (
+    return not (
         isinstance(raw_result, str)
         and len(raw_result) == 4
         and raw_result.isdigit()
         and len(numbers) == 1
         and int(raw_result) != numbers[0]
-    ):
-        return False
-
-    return True
+    )
