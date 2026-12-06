@@ -28,6 +28,7 @@ def list_draws(
         ge=1,
         le=MAX_DRAW_LIST_LIMIT,
     ),
+    statistics_eligible_only: bool = Query(default=False),
     db: Session = Depends(get_db),
     current_user=Depends(require_admin_or_analyst),
 ):
@@ -35,6 +36,7 @@ def list_draws(
         db=db,
         lottery_id=lottery_id,
         limit=limit,
+        statistics_eligible_only=statistics_eligible_only,
     )
 
 

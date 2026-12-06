@@ -4,8 +4,10 @@ from datetime import date, datetime
 from numbers import Integral
 
 from sqlalchemy import select
+from sqlalchemy.orm import joinedload
 
 from app.models.lottery_draw import LotteryDraw
+from app.services.statistical_eligibility import is_statistics_eligible_draw
 
 STATISTICAL_ALGORITHMS = (
     "number_frequency", "number_recency", "even_odd_distribution",
@@ -51,9 +53,23 @@ class StatisticalService:
 
     @staticmethod
     def _load_draws(db, lottery_id, source=None):
-        statement=select(LotteryDraw).where(LotteryDraw.lottery_id==lottery_id).order_by(LotteryDraw.draw_date.asc(),LotteryDraw.id.asc())
-        if source is not None: statement=statement.where(LotteryDraw.source==source.strip())
-        return list(db.scalars(statement.limit(_MAX_ANALYZABLE_DRAWS+1)).all())
+        statement = (
+            select(LotteryDraw)
+            .options(joinedload(LotteryDraw.lottery))
+            .order_by(LotteryDraw.draw_date.asc(), LotteryDraw.id.asc())
+        )
+        if lottery_id is not None:
+            statement = statement.where(LotteryDraw.lottery_id == lottery_id)
+        if source is not None:
+            statement = statement.where(LotteryDraw.source == source.strip())
+        candidates = list(
+            db.scalars(statement.limit(_MAX_ANALYZABLE_DRAWS + 1)).all()
+        )
+        return [
+            draw
+            for draw in candidates
+            if is_statistics_eligible_draw(draw, draw.lottery.code)
+        ]
 
     @staticmethod
     def analyze(draws, lottery_id=None, source=None):
@@ -111,7 +127,7 @@ class StatisticalService:
     @staticmethod
     def overview(db,lottery_id=None,source=None):
         StatisticalService._validate_lottery_id(lottery_id)
-        draws=StatisticalService._load_draws(db,lottery_id,source) if lottery_id else list(db.scalars(select(LotteryDraw).limit(_MAX_ANALYZABLE_DRAWS+1)).all())
+        draws = StatisticalService._load_draws(db, lottery_id, source)
         if len(draws)>_MAX_ANALYZABLE_DRAWS: raise StatisticalInputLimitError("Statistical analysis input is too large")
         analyzable=[d for d in draws if d.main_numbers]
         if not analyzable: return {"module_status":"STANDBY","algorithms_count":0,"draws_analyzed":0}
