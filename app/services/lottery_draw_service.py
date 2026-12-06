@@ -10,6 +10,7 @@ from app.models.lottery import Lottery
 from app.models.lottery_draw import LotteryDraw
 from app.repositories.lottery_draw_repository import LotteryDrawRepository
 from app.sources.contracts import RawDrawRecord
+from app.services.statistical_eligibility import is_statistics_eligible_draw
 
 
 class LotteryDrawService:
@@ -108,12 +109,36 @@ class LotteryDrawService:
         db: Session,
         lottery_id: int | None = None,
         limit: int = 100,
+        statistics_eligible_only: bool = False,
     ) -> list[LotteryDraw]:
-        return LotteryDrawRepository.list(
+        if not statistics_eligible_only:
+            return LotteryDrawRepository.list(
+                db=db,
+                lottery_id=lottery_id,
+                limit=limit,
+            )
+
+        scan_limit = min(10_000, max(limit, limit * 20))
+        draws = LotteryDrawRepository.list(
             db=db,
             lottery_id=lottery_id,
-            limit=limit,
+            limit=scan_limit,
         )
+        if lottery_id is not None:
+            lottery = db.get(Lottery, lottery_id)
+            lottery_codes = {lottery_id: lottery.code} if lottery is not None else {}
+        else:
+            lottery_codes = {
+                lottery.id: lottery.code
+                for lottery in db.scalars(select(Lottery)).all()
+            }
+
+        eligible = [
+            draw
+            for draw in draws
+            if is_statistics_eligible_draw(draw, lottery_codes.get(draw.lottery_id))
+        ]
+        return eligible[:limit]
 
     @staticmethod
     def get_draw(
