@@ -34,7 +34,7 @@ def authenticated_read_context():
 def test_draw_list_uses_bounded_default_limit(monkeypatch):
     captured = {}
 
-    def fake_list_draws(db, lottery_id=None, limit=100):
+    def fake_list_draws(db, lottery_id=None, limit=100, statistics_eligible_only=False):
         captured["lottery_id"] = lottery_id
         captured["limit"] = limit
         return []
@@ -51,7 +51,7 @@ def test_draw_list_uses_bounded_default_limit(monkeypatch):
 def test_draw_list_accepts_configured_limit(monkeypatch):
     captured = {}
 
-    def fake_list_draws(db, lottery_id=None, limit=100):
+    def fake_list_draws(db, lottery_id=None, limit=100, statistics_eligible_only=False):
         captured["limit"] = limit
         return []
 
@@ -66,7 +66,7 @@ def test_draw_list_accepts_configured_limit(monkeypatch):
 def test_draw_list_rejects_invalid_limit(monkeypatch):
     called = False
 
-    def fake_list_draws(db, lottery_id=None, limit=100):
+    def fake_list_draws(db, lottery_id=None, limit=100, statistics_eligible_only=False):
         nonlocal called
         called = True
         return []
@@ -81,7 +81,7 @@ def test_draw_list_rejects_invalid_limit(monkeypatch):
 def test_draw_list_rejects_sql_injection_like_lottery_id(monkeypatch):
     called = False
 
-    def fake_list_draws(db, lottery_id=None, limit=100):
+    def fake_list_draws(db, lottery_id=None, limit=100, statistics_eligible_only=False):
         nonlocal called
         called = True
         return []
@@ -92,6 +92,23 @@ def test_draw_list_rejects_sql_injection_like_lottery_id(monkeypatch):
 
     assert response.status_code == 422
     assert not called
+
+
+def test_draw_list_can_request_statistics_eligible_records(monkeypatch):
+    captured = {}
+
+    def fake_list_draws(db, lottery_id=None, limit=100, statistics_eligible_only=False):
+        captured["statistics_eligible_only"] = statistics_eligible_only
+        return []
+
+    monkeypatch.setattr(LotteryDrawService, "list_draws", fake_list_draws)
+
+    response = client.get(
+        "/api/v1/draws?lottery_id=1&statistics_eligible_only=true"
+    )
+
+    assert response.status_code == 200
+    assert captured["statistics_eligible_only"] is True
 
 
 def test_draw_update_schema_ignores_unrecognized_mass_assignment_fields():
