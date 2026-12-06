@@ -577,7 +577,7 @@ def test_cundinamarca_acta_fetcher_falls_back_when_index_is_dynamic():
                 text=page,
                 headers={"content-type": "text/html; charset=utf-8"},
             )
-        match = re.search(r"Sorteo\\s+(\\d+)\\.pdf$", unquote(request.url.path))
+        match = re.search(r"Sorteo\s+(\d+)\.pdf$", unquote(request.url.path))
         assert match is not None
         draw = int(match.group(1))
         if draw == expected_draw:
