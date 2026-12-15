@@ -62,14 +62,31 @@ class StatisticalService:
             statement = statement.where(LotteryDraw.lottery_id == lottery_id)
         if source is not None:
             statement = statement.where(LotteryDraw.source == source.strip())
-        candidates = list(
-            db.scalars(statement.limit(_MAX_ANALYZABLE_DRAWS + 1)).all()
-        )
-        return [
-            draw
-            for draw in candidates
-            if is_statistics_eligible_draw(draw, draw.lottery.code)
-        ]
+        # Scan in stable pages and apply the eligibility contract before
+        # enforcing the analysis cap. A single LIMIT here can let old,
+        # quarantined rows hide newer verified draws.
+        page_size = 1_000
+        offset = 0
+        eligible = []
+        while len(eligible) <= _MAX_ANALYZABLE_DRAWS:
+            page = list(
+                db.scalars(
+                    statement.limit(page_size).offset(offset)
+                ).all()
+            )
+            if not page:
+                break
+            eligible.extend(
+                draw
+                for draw in page
+                if is_statistics_eligible_draw(draw, draw.lottery.code)
+            )
+            if len(eligible) > _MAX_ANALYZABLE_DRAWS:
+                break
+            offset += len(page)
+            if len(page) < page_size:
+                break
+        return eligible
 
     @staticmethod
     def analyze(draws, lottery_id=None, source=None):
